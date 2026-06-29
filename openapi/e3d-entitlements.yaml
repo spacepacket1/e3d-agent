@@ -1,0 +1,533 @@
+openapi: 3.1.0
+info:
+  title: E3D Entitlements API
+  version: 0.1.0
+  description: |
+    Three-tier credential system for E3D wallet entitlements.
+
+    Credential flow:
+      1. POST /challenge + POST /verify  →  entitlement session token (1h, e3d_ent_ prefix)
+      2. POST /service-token             →  agent service token (90d, e3d_svc_ prefix)
+      3. POST /maps/api-key              →  Maps API key (non-expiring, e3d_maps_ prefix)
+
+    Discount ladder (non-stacking, best-wins):
+      admin override > FIRST_100_AGENTS promo > agent NFT tier > subscription > staking > base
+
+paths:
+  /api/entitlements/challenge:
+    post:
+      summary: Create wallet ownership challenge
+      description: |
+        Issues an EIP-191 message that the wallet must sign to prove ownership.
+        The challenge expires in 5 minutes. One active challenge per wallet+IP allowed.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [wallet, chain]
+              properties:
+                wallet:
+                  type: string
+                  example: '0xabc123...'
+                chain:
+                  type: string
+                  enum: [ethereum, solana]
+                  default: ethereum
+                purpose:
+                  type: string
+                  default: agent_onboarding
+                agentName:
+                  type: string
+                  default: e3d-agent
+      responses:
+        '200':
+          description: Challenge created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChallengeResponse'
+        '429':
+          description: Rate limit — one active challenge per wallet+IP
+
+  /api/entitlements/verify:
+    post:
+      summary: Verify signed challenge and issue entitlement session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challengeId, wallet, chain, message, signature]
+              properties:
+                challengeId:
+                  type: string
+                  format: uuid
+                wallet:
+                  type: string
+                chain:
+                  type: string
+                  enum: [ethereum, solana]
+                message:
+                  type: string
+                signature:
+                  type: string
+      responses:
+        '200':
+          description: Signature verified — entitlement session token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResponse'
+        '401':
+          description: Invalid or expired signature
+
+  /api/entitlements/service-token:
+    post:
+      summary: Issue 90-day agent service token
+      description: |
+        Exchange a short-lived entitlement session token for a 90-day opaque agent
+        service token. Store as E3D_AGENT_SERVICE_TOKEN. Used in place of
+        repeated WalletConnect sessions for headless agent operation.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wallet:
+                  type: string
+                agentName:
+                  type: string
+                  default: e3d-agent
+                ttlDays:
+                  type: integer
+                  default: 90
+                  maximum: 90
+      responses:
+        '200':
+          description: Agent service token issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ServiceTokenResponse'
+        '401':
+          description: Session token missing, expired, or revoked
+
+  /api/entitlements/resolve:
+    post:
+      summary: Resolve wallet capabilities and discount ladder
+      description: |
+        Returns full on-chain entitlement state including capabilities, discount
+        ladder, promotion status, and recommended actions.
+        Accepts either an entitlement session token or a 90-day agent service token.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wallet:
+                  type: string
+                  description: Optional override; defaults to the token's bound wallet
+      responses:
+        '200':
+          description: Entitlements resolved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EntitlementsResponse'
+        '401':
+          description: Token missing, revoked, or expired
+
+  /api/entitlements/promotions/claim:
+    post:
+      summary: Claim a promotion slot
+      description: |
+        Atomically claims a promotion slot. Returns 409 with waitlisted: true when
+        the promotion cap has been reached. Falls back to next-best discount on credit
+        purchases — a full promotion cap does not block purchases.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [code]
+              properties:
+                code:
+                  type: string
+                  example: FIRST_100_AGENTS
+                wallet:
+                  type: string
+                agentName:
+                  type: string
+                agentDescription:
+                  type: string
+      responses:
+        '200':
+          description: Promotion claimed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PromotionClaimResponse'
+        '409':
+          description: Promotion cap exhausted (waitlisted)
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/PromotionClaimResponse'
+                  - type: object
+                    properties:
+                      waitlisted:
+                        type: boolean
+                        example: true
+
+  /api/entitlements/maps/api-key:
+    post:
+      summary: Issue or refresh Maps API key
+      description: |
+        Issues a non-expiring Maps API key bound to the authenticated wallet.
+        Current capabilities are snapshotted at issuance and stored by e3d-maps.
+        Reissue before capabilitiesExpiresAt to refresh the capability snapshot.
+        Wallet addresses are NOT included in URL paths to prevent log leakage.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                wallet:
+                  type: string
+                agentName:
+                  type: string
+      responses:
+        '200':
+          description: Maps API key issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MapsApiKeyResponse'
+        '403':
+          description: Wallet not eligible (insufficient E3D balance / tier)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: NOT_ELIGIBLE
+                  message:
+                    type: string
+
+  /api/maps/credits:
+    get:
+      summary: Read Maps credit balance
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Current credit balance
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditsBalance'
+        '401':
+          description: Key revoked, missing, or capabilities expired
+
+    post:
+      summary: Register on-chain wE3D credit purchase
+      description: |
+        Verifies the on-chain wE3D transfer and issues credits at the discounted
+        rate for the authenticated wallet. Optionally consumes a promotion code
+        for a higher discount if the cap has not been reached.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [wallet, tx_hash]
+              properties:
+                wallet:
+                  type: string
+                tx_hash:
+                  type: string
+                  description: Confirmed Base transaction hash for the wE3D transfer
+                agent_tier:
+                  type: integer
+                  minimum: 0
+                  maximum: 3
+                agent_service_token:
+                  type: string
+                  description: If provided, used to look up promotion eligibility
+                promotion_code:
+                  type: string
+                  example: FIRST_100_AGENTS
+      responses:
+        '201':
+          description: Credits issued
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CreditPurchaseResponse'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: |
+        Accepts any of: entitlement session token (e3d_ent_, 1h),
+        agent service token (e3d_svc_, 90d), or Maps API key (e3d_maps_).
+
+  schemas:
+    ChallengeResponse:
+      type: object
+      required: [challengeId, wallet, chain, message, expiresAt]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        wallet:
+          type: string
+        chain:
+          type: string
+        message:
+          type: string
+          description: EIP-191 message to sign with personal_sign
+        expiresAt:
+          type: string
+          format: date-time
+
+    VerifyResponse:
+      type: object
+      required: [verified, wallet, sessionToken, sessionExpiresAt]
+      properties:
+        verified:
+          type: boolean
+        wallet:
+          type: string
+        sessionToken:
+          type: string
+          description: Short-lived JWT (e3d_ent_ prefix, 1 hour TTL)
+        sessionExpiresAt:
+          type: string
+          format: date-time
+
+    ServiceTokenResponse:
+      type: object
+      required: [serviceToken, wallet, expiresAt]
+      properties:
+        serviceToken:
+          type: string
+          description: 90-day opaque agent service token (e3d_svc_ prefix)
+        wallet:
+          type: string
+        expiresAt:
+          type: string
+          format: date-time
+
+    Capabilities:
+      type: object
+      properties:
+        mapsApiKeyEligible:
+          type: boolean
+        mapsX402DiscountBps:
+          type: integer
+          description: Discount on Maps credit purchases in basis points (0–10000)
+        mapsHourlyLimit:
+          type: integer
+          description: Maps API calls allowed per hour
+        discountSource:
+          type: string
+          enum: [admin, FIRST_100_AGENTS, agent_tier_3, agent_tier_2, agent_tier_1, subscription, staking, base_price]
+
+    DiscountEntry:
+      type: object
+      properties:
+        source:
+          type: string
+        discountBps:
+          type: integer
+        status:
+          type: string
+          enum: [applied, not_applied, cap_exhausted]
+
+    EntitlementsResponse:
+      type: object
+      properties:
+        wallet:
+          type: string
+        verified:
+          type: boolean
+        capabilities:
+          $ref: '#/components/schemas/Capabilities'
+        evidence:
+          type: object
+          properties:
+            e3dBalance:
+              type: string
+              description: Raw E3D balance in wei
+            stakedE3D:
+              type: string
+              description: Staked E3D balance in wei
+            subscription:
+              type: object
+              properties:
+                active: { type: boolean }
+                tier: { type: integer }
+                expiration: { type: string, format: date-time, nullable: true }
+                remainingMints: { type: integer }
+                paidWithE3D: { type: boolean }
+            agent:
+              type: object
+              properties:
+                tokenId: { type: string }
+                tier: { type: integer, minimum: 0, maximum: 3 }
+            promotions:
+              type: array
+              items:
+                type: object
+                properties:
+                  code: { type: string }
+                  discountBps: { type: integer }
+                  discountedCreditsRemaining: { type: integer }
+                  claimNumber: { type: integer }
+                  maxClaims: { type: integer }
+                  capUnit: { type: string }
+        capabilitiesExpiresAt:
+          type: string
+          format: date-time
+          description: Earliest of subscription expiry or 90-day cap; refresh Maps key before this date
+        discountSource:
+          type: string
+        promoCapExhausted:
+          type: boolean
+        nonStackingDiscounts:
+          type: array
+          items:
+            $ref: '#/components/schemas/DiscountEntry'
+        recommendedActions:
+          type: array
+          items:
+            type: object
+            properties:
+              type: { type: string }
+              reason: { type: string }
+              discountBps: { type: integer }
+
+    MapsApiKeyResponse:
+      type: object
+      properties:
+        apiKey:
+          type: string
+          description: Non-expiring Maps API key (e3d_maps_ prefix)
+        wallet:
+          type: string
+        capabilities:
+          type: object
+          properties:
+            mapsHourlyLimit: { type: integer }
+            mapsX402DiscountBps: { type: integer }
+            discountSource: { type: string }
+        capabilitiesExpiresAt:
+          type: string
+          format: date-time
+          description: Reissue the key before this date to refresh the capability snapshot
+        usage:
+          type: string
+
+    PromotionClaimResponse:
+      type: object
+      properties:
+        code:
+          type: string
+        claimed:
+          type: boolean
+        claimNumber:
+          type: integer
+        maxClaims:
+          type: integer
+        discountBps:
+          type: integer
+        discountedCreditsRemaining:
+          type: integer
+        capUnit:
+          type: string
+          example: issued_credits
+        waitlisted:
+          type: boolean
+          description: Present and true when the promotion cap was exhausted
+
+    CreditsBalance:
+      type: object
+      properties:
+        api_key_hash:
+          type: string
+        wallet:
+          type: string
+        credit_balance:
+          type: integer
+        agent_tier:
+          type: integer
+          minimum: 0
+          maximum: 3
+
+    DiscountApplication:
+      type: object
+      properties:
+        policy:
+          type: string
+          example: single_discount_for_whole_purchase
+        cap_unit:
+          type: string
+          example: issued_credits
+        promo_issued_credits_consumed:
+          type: integer
+          description: Credits consumed from the promotion cap
+        fallback_issued_credits:
+          type: integer
+          description: Credits issued under fallback discount when promo cap was hit
+
+    CreditPurchaseResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        api_key:
+          type: string
+        credits_issued:
+          type: integer
+        base_credits:
+          type: integer
+        applied_discount_bps:
+          type: integer
+        discount_source:
+          type: string
+        promo_cap_exhausted:
+          type: boolean
+        credit_rate:
+          type: string
+        usage:
+          type: string
+        discount_application:
+          $ref: '#/components/schemas/DiscountApplication'

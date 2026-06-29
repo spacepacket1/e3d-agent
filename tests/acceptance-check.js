@@ -1,0 +1,59 @@
+'use strict';
+
+const assert = require('assert');
+const fs = require('fs');
+const path = require('path');
+
+const root = path.resolve(__dirname, '..');
+const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
+const exists = (file) => fs.existsSync(path.join(root, file));
+
+for (const file of [
+  'README.md',
+  'AGENTS.md',
+  'llms.txt',
+  '.env.example',
+  'src/cli.ts',
+  'src/wallet/walletconnect.ts',
+  'src/wallet/delegated.ts',
+  'src/e3d/entitlements-client.ts',
+  'src/e3d/promotions-client.ts',
+  'src/maps/maps-client.ts',
+  'src/maps/credits-client.ts',
+  'examples/02-check-entitlements.ts',
+  'examples/05-query-maps-notable.ts',
+  'examples/06-headless-loop.ts',
+  'openapi/e3d-entitlements.yaml',
+  'openapi/e3d-maps.yaml',
+]) {
+  assert.ok(exists(file), `${file} exists`);
+}
+
+const env = read('.env.example');
+assert.match(env, /# AGENT_WALLET_PRIVATE_KEY=/, 'delegated key is present but commented');
+assert.match(env, /DANGER: delegated wallet mode/, 'delegated warning is explicit');
+assert.doesNotMatch(env, /PRIVATE_KEY=0x[0-9a-fA-F]{64}/, 'no actual private key');
+assert.doesNotMatch(env, /\b(MNEMONIC|SEED_PHRASE)=/, 'no seed phrase variable');
+
+const readme = read('README.md');
+assert.match(readme, /WalletConnect/i, 'README covers WalletConnect');
+assert.match(readme, /delegated wallet/i, 'README covers delegated wallet');
+assert.match(readme, /headless/i, 'README covers headless runtime');
+
+const agents = read('AGENTS.md');
+assert.match(agents, /Never ask a user for a seed phrase/, 'AGENTS warns about seed phrases');
+assert.match(agents, /delegated wallet pattern only for fully headless/, 'AGENTS explains delegated applicability');
+assert.match(agents, /Do not hardcode discount rules locally/, 'AGENTS tells agents to use E3D policy');
+
+const freeExample = read('examples/02-check-entitlements.ts');
+assert.match(freeExample, /freeHealth/, 'entitlements example calls a free Maps endpoint');
+
+const paidExample = read('examples/05-query-maps-notable.ts');
+assert.match(paidExample, /E3D_MAPS_API_KEY|mapsApiKey/, 'paid example uses existing Maps API key');
+assert.match(paidExample, /notable/, 'paid example calls notable endpoint');
+
+const headless = read('examples/06-headless-loop.ts');
+assert.match(headless, /E3D_MAPS_API_KEY|mapsApiKey/, 'headless loop reads API key');
+assert.doesNotMatch(headless, /wallet connect|WalletConnect|AGENT_WALLET_PRIVATE_KEY/, 'headless loop avoids wallet interaction');
+
+console.log('acceptance checks passed');

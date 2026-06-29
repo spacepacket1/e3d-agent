@@ -1,0 +1,23 @@
+{
+  "name": "e3d-agent",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Reference scaffold for E3D Maps agents with entitlement onboarding and headless runtime examples.",
+  "bin": {
+    "e3d-agent": "./bin/e3d-agent.js"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.js",
+    "check": "node tests/acceptance-check.js",
+    "example:entitlements": "node examples/02-check-entitlements.ts",
+    "example:maps-notable": "node examples/05-query-maps-notable.ts",
+    "example:headless": "node examples/06-headless-loop.ts --once"
+  },
+  "dependencies": {
+    "@walletconnect/sign-client": "^2.21.0",
+    "viem": "^2.31.0"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

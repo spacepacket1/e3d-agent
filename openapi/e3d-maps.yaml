@@ -1,0 +1,220 @@
+openapi: 3.1.0
+info:
+  title: E3D Maps API
+  version: 0.1.0
+  description: |
+    E3D Maps provides spatial and routing intelligence signals for use in
+    Ethereum on-chain agent strategies.
+
+    Authentication: Maps API key issued via E3D Entitlements API (e3d_maps_ prefix).
+    Capabilities are snapshotted at key issuance and stored server-side; the key
+    itself never expires but capabilities must be refreshed before capabilitiesExpiresAt.
+
+    Error codes:
+      KEY_NOT_FOUND       401  — API key not recognized
+      KEY_REVOKED         401  — API key has been revoked
+      CAPABILITIES_EXPIRED 401 — capabilitiesExpiresAt has passed; reissue key
+
+paths:
+  /api/maps/health:
+    get:
+      summary: Service health (unauthenticated)
+      description: Free endpoint. Use to verify the Maps service is reachable before attempting paid calls.
+      responses:
+        '200':
+          description: Service is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Service unavailable
+
+  /api/maps/notable:
+    get:
+      summary: Paid — retrieve notable geospatial signals
+      description: |
+        Returns signals above the specified notability threshold. Signals are
+        deduplicated by the agent scaffold (watchNotableSignals in notable-signal-trigger.ts).
+        Each call consumes Maps credits from the authenticated API key's balance.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: min_score
+          description: Minimum notability score (0–100)
+          schema:
+            type: number
+            default: 80
+            minimum: 0
+            maximum: 100
+        - in: query
+          name: limit
+          description: Maximum number of signals to return
+          schema:
+            type: integer
+            default: 25
+            minimum: 1
+            maximum: 200
+        - in: query
+          name: region
+          description: Optional region filter
+          schema:
+            type: string
+        - in: query
+          name: type
+          description: Optional signal type filter
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notable signal list
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/NotableSignalList'
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/NotableSignal'
+        '401':
+          description: Key revoked, not found, or capabilities expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '402':
+          description: Insufficient Maps credits
+
+  /api/maps/route/{routeId}:
+    get:
+      summary: Paid — fetch route condition snapshot
+      description: |
+        Returns the current condition snapshot for a specific route ID.
+        Used by monitorRouteConditions in route-condition-monitor.ts.
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: routeId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Route condition snapshot
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RouteCondition'
+        '401':
+          description: Key revoked, not found, or capabilities expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Route not found
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: Maps API key issued via POST /api/entitlements/maps/api-key (e3d_maps_ prefix)
+
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          example: ok
+        version:
+          type: string
+        timestamp:
+          type: string
+          format: date-time
+
+    NotableSignal:
+      type: object
+      description: |
+        A single geospatial signal with notability score above the requested threshold.
+        The `id` field may also appear as `signal_id` — normalize with `id ?? signal_id`.
+      properties:
+        id:
+          type: string
+          description: Signal identifier (stable; dedup on this field)
+        signal_id:
+          type: string
+          description: Alternate ID field (same value as id)
+        score:
+          type: number
+          description: Notability score (0–100)
+          minimum: 0
+          maximum: 100
+        notability:
+          type: number
+          description: Alias for score in some response shapes
+        region:
+          type: string
+        type:
+          type: string
+          description: Signal type (e.g. "route_anomaly", "traffic_incident", "geofence_event")
+        lat:
+          type: number
+          format: double
+        lng:
+          type: number
+          format: double
+        timestamp:
+          type: string
+          format: date-time
+        metadata:
+          type: object
+          additionalProperties: true
+
+    NotableSignalList:
+      type: object
+      properties:
+        signals:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotableSignal'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/NotableSignal'
+          description: Alternate array field name (same as signals)
+        total:
+          type: integer
+        page:
+          type: integer
+
+    RouteCondition:
+      type: object
+      properties:
+        routeId:
+          type: string
+        score:
+          type: number
+          description: Route health score (0–100; higher = better)
+          minimum: 0
+          maximum: 100
+        status:
+          type: string
+          enum: [normal, degraded, congested, unknown]
+        updatedAt:
+          type: string
+          format: date-time
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [KEY_NOT_FOUND, KEY_REVOKED, CAPABILITIES_EXPIRED]
+        message:
+          type: string

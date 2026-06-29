@@ -1,0 +1,17 @@
+e3d-agent is a reference scaffold for building E3D Maps agents that verify wallet ownership, resolve E3D entitlements, issue service tokens and Maps API keys, manage Maps credits, and run headlessly after onboarding.
+
+AI-readable references:
+
+- AGENTS.md
+- README.md
+- docs/no-private-keys.md
+- docs/delegated-wallet.md
+- docs/walletconnect.md
+- docs/entitlements.md
+- docs/discounts.md
+- docs/maps-credits.md
+- docs/headless-lifecycle.md
+- docs/extending.md
+- docs/troubleshooting.md
+- openapi/e3d-entitlements.yaml
+- openapi/e3d-maps.yaml
