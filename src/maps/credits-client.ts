@@ -1,33 +1,26 @@
 'use strict';
 
-const { requestJson, bearer } = require('../http.ts');
+const { E3DPaymentsClient } = require('../e3d/payments-client.ts');
 
 class CreditsClient {
-  constructor({ e3dBaseUrl, mapsBaseUrl, token, mapsApiKey } = {}) {
-    this.e3dBaseUrl = String(e3dBaseUrl || 'https://e3d.ai').replace(/\/+$/, '');
-    this.mapsBaseUrl = String(mapsBaseUrl || 'https://maps.e3d.ai').replace(/\/+$/, '');
-    this.token = token || '';
-    this.mapsApiKey = mapsApiKey || '';
-  }
-
-  balance() {
-    return requestJson(`${this.e3dBaseUrl}/api/maps/credits`, {
-      method: 'GET',
-      headers: bearer(this.token || this.mapsApiKey),
+  constructor(options = {}) {
+    this.paymentsClient = new E3DPaymentsClient({
+      e3dBaseUrl: options.e3dBaseUrl,
+      token: options.token,
+      creditKey: options.creditKey,
     });
   }
 
+  balance() {
+    return this.paymentsClient.getBalance({ product: 'maps' });
+  }
+
   registerPurchase({ wallet, txHash, agentTier, promotionCode } = {}) {
-    return requestJson(`${this.e3dBaseUrl}/api/maps/credits`, {
-      method: 'POST',
-      headers: this.token ? bearer(this.token) : {},
-      body: JSON.stringify({
-        wallet,
-        tx_hash: txHash,
-        agent_tier: agentTier,
-        agent_service_token: this.token,
-        promotion_code: promotionCode,
-      }),
+    return this.paymentsClient.purchaseCredits({
+      product: 'maps',
+      wallet,
+      txHash,
+      promotionCode,
     });
   }
 }

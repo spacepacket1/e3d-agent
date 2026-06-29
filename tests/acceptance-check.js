@@ -17,6 +17,7 @@ for (const file of [
   'src/wallet/walletconnect.ts',
   'src/wallet/delegated.ts',
   'src/e3d/entitlements-client.ts',
+  'src/e3d/payments-client.ts',
   'src/e3d/promotions-client.ts',
   'src/maps/maps-client.ts',
   'src/maps/credits-client.ts',
@@ -39,11 +40,14 @@ const readme = read('README.md');
 assert.match(readme, /WalletConnect/i, 'README covers WalletConnect');
 assert.match(readme, /delegated wallet/i, 'README covers delegated wallet');
 assert.match(readme, /headless/i, 'README covers headless runtime');
+assert.match(readme, /E3D_MAPS_CREDIT_KEY/, 'README covers stored Maps payment key');
+assert.match(readme, /\/api\/payments\/credits\/purchase/, 'README points at E3D payments purchase API');
 
 const agents = read('AGENTS.md');
 assert.match(agents, /Never ask a user for a seed phrase/, 'AGENTS warns about seed phrases');
 assert.match(agents, /delegated wallet pattern only for fully headless/, 'AGENTS explains delegated applicability');
 assert.match(agents, /Do not hardcode discount rules locally/, 'AGENTS tells agents to use E3D policy');
+assert.match(agents, /\/api\/payments\/credits\/quote/, 'AGENTS points at E3D quote flow');
 
 const freeExample = read('examples/02-check-entitlements.ts');
 assert.match(freeExample, /freeHealth/, 'entitlements example calls a free Maps endpoint');
@@ -55,5 +59,10 @@ assert.match(paidExample, /notable/, 'paid example calls notable endpoint');
 const headless = read('examples/06-headless-loop.ts');
 assert.match(headless, /E3D_MAPS_API_KEY|mapsApiKey/, 'headless loop reads API key');
 assert.doesNotMatch(headless, /wallet connect|WalletConnect|AGENT_WALLET_PRIVATE_KEY/, 'headless loop avoids wallet interaction');
+
+const paymentsClient = read('src/e3d/payments-client.ts');
+assert.match(paymentsClient, /\/api\/payments\/credits\/quote/, 'payments client uses quote endpoint');
+assert.match(paymentsClient, /\/api\/payments\/credits\/purchase/, 'payments client uses purchase endpoint');
+assert.match(paymentsClient, /\/api\/payments\/credits\/balance/, 'payments client uses balance endpoint');
 
 console.log('acceptance checks passed');

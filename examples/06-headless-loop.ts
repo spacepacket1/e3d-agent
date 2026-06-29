@@ -2,20 +2,21 @@
 'use strict';
 require.extensions['.ts'] = require.extensions['.js'];
 const { getRuntimeConfig } = require('../src/config.ts');
+const { E3DPaymentsClient } = require('../src/e3d/payments-client.ts');
 const { MapsClient } = require('../src/maps/maps-client.ts');
-const { CreditsClient } = require('../src/maps/credits-client.ts');
 const { ensureMapsCredits } = require('../src/strategies/ensure-maps-credits.ts');
 const { watchNotableSignals } = require('../src/strategies/notable-signal-trigger.ts');
 
 (async () => {
   const once = process.argv.includes('--once');
   const config = getRuntimeConfig();
-  if (!config.mapsApiKey) throw new Error('E3D_MAPS_API_KEY is required after initial onboarding.');
-  const mapsClient = new MapsClient({ baseUrl: config.mapsBaseUrl, apiKey: config.mapsApiKey });
-  const creditsClient = new CreditsClient({
+  const mapsBearerKey = config.mapsCreditKey || config.mapsApiKey;
+  if (!mapsBearerKey) throw new Error('E3D_MAPS_CREDIT_KEY or E3D_MAPS_API_KEY is required after initial onboarding.');
+  const mapsClient = new MapsClient({ baseUrl: config.mapsBaseUrl, apiKey: mapsBearerKey });
+  const creditsClient = new E3DPaymentsClient({
     e3dBaseUrl: config.e3dBaseUrl,
     token: config.agentServiceToken,
-    mapsApiKey: config.mapsApiKey,
+    creditKey: config.mapsCreditKey,
   });
   if (config.agentServiceToken) {
     await ensureMapsCredits({ creditsClient, minCredits: 500, buyAmount: 2000, wallet: config.wallet }).catch((err) => {

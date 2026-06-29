@@ -60,6 +60,7 @@ function getRuntimeConfig() {
     e3dBaseUrl: env('E3D_BASE_URL', DEFAULT_E3D_BASE_URL).replace(/\/+$/, ''),
     mapsBaseUrl: env('E3D_MAPS_BASE_URL', DEFAULT_MAPS_BASE_URL).replace(/\/+$/, ''),
     mapsApiKey: env('E3D_MAPS_API_KEY', stored.mapsApiKey || ''),
+    mapsCreditKey: env('E3D_MAPS_CREDIT_KEY', stored.mapsCreditKey || ''),
     agentServiceToken: env('E3D_AGENT_SERVICE_TOKEN', stored.agentServiceToken || ''),
     walletConnectProjectId: env('WALLETCONNECT_PROJECT_ID', ''),
     delegatedPrivateKey: env('AGENT_WALLET_PRIVATE_KEY', ''),

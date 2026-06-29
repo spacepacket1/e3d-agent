@@ -5,9 +5,9 @@ require.extensions['.ts'] = require.extensions['.js'];
 /**
  * Example 04: Buy Maps credits (manual mode).
  *
- * Maps credits are purchased by sending wE3D on Base to the Maps treasury
- * address. The e3d-maps server verifies the on-chain transfer and issues
- * credits at the rate determined by your entitlement tier.
+ * Maps credits are purchased through E3D Product Payments. First request an
+ * E3D quote for the desired issued-credit amount, then send the exact quoted
+ * wE3D amount on Base, then register the confirmed transfer with E3D.
  *
  * This example handles both steps:
  *
@@ -24,8 +24,7 @@ require.extensions['.ts'] = require.extensions['.js'];
  */
 
 const { getRuntimeConfig } = require('../src/config.ts');
-const { EntitlementsClient } = require('../src/e3d/entitlements-client.ts');
-const { CreditsClient } = require('../src/maps/credits-client.ts');
+const { E3DPaymentsClient } = require('../src/e3d/payments-client.ts');
 
 (async () => {
   const config = getRuntimeConfig();
@@ -42,22 +41,23 @@ const { CreditsClient } = require('../src/maps/credits-client.ts');
   const txHash = txHashArg && txHashArg.startsWith('--') ? txHashArg.split('=')[1] : txHashArg;
   const promotionCode = process.env.E3D_PROMOTION_CODE || 'FIRST_100_AGENTS';
 
-  const credits = new CreditsClient({
+  const credits = new E3DPaymentsClient({
     e3dBaseUrl: config.e3dBaseUrl,
     token: config.agentServiceToken,
-    mapsApiKey: config.mapsApiKey,
+    creditKey: config.mapsCreditKey,
   });
 
   // Always show current balance.
-  const balance = await credits.balance().catch(() => null);
-  const currentCredits = balance ? (balance.credit_balance ?? balance.credits ?? 0) : '(unavailable)';
+  const balance = await credits.getBalance({ product: 'maps' }).catch(() => null);
+  const currentCredits = balance ? (balance.credits ?? balance.credit_balance ?? 0) : '(unavailable)';
   console.log(`Current balance: ${currentCredits} credits`);
 
   if (txHash) {
     // STEP B: Register the completed on-chain transfer.
     // The server verifies the tx, applies any eligible discount, and issues credits.
     console.log(`Registering transfer ${txHash} (promo: ${promotionCode})...`);
-    const result = await credits.registerPurchase({
+    const result = await credits.purchaseCredits({
+      product: 'maps',
       wallet: config.wallet,
       txHash,
       promotionCode,
@@ -66,30 +66,22 @@ const { CreditsClient } = require('../src/maps/credits-client.ts');
     return;
   }
 
-  // STEP A: Resolve entitlements to show the current discounted rate,
-  // then print payment instructions.
-  const ent = new EntitlementsClient({ baseUrl: config.e3dBaseUrl, token: config.agentServiceToken });
-  const resolved = await ent.resolve({ wallet: config.wallet }).catch(() => null);
-  const discountBps = resolved && resolved.capabilities ? (resolved.capabilities.mapsX402DiscountBps || 0) : 0;
-  const effectiveRate = (1 - discountBps / 10000).toFixed(4);
-  const treasury = process.env.MAPS_TREASURY_ADDRESS || '(set MAPS_TREASURY_ADDRESS)';
+  // STEP A: Ask E3D for an exact quote, then print transfer instructions.
+  const quote = await credits.quoteCredits({
+    product: 'maps',
+    wallet: config.wallet,
+    requestedIssuedCredits: amount,
+    promotionCode,
+  });
 
   console.log('');
-  if (discountBps > 0) {
-    const source = resolved && resolved.capabilities ? resolved.capabilities.discountSource : '';
-    console.log(`Discount: ${discountBps} bps (${source}) — effective rate: ${effectiveRate}x`);
-  } else {
-    console.log('Discount: none (base rate)');
-  }
+  console.log(`Discount: ${quote.appliedDiscountBps} bps${quote.discountSource ? ` (${quote.discountSource})` : ''}`);
   console.log('');
-  console.log(`To purchase ${amount} credits:`);
-  console.log(`  1. Send wE3D on Base to ${treasury}`);
-  console.log(`     Amount: (${amount} × ${effectiveRate}) wE3D`);
+  console.log(`To purchase ${amount} issued credits:`);
+  console.log(`  1. Send exactly ${quote.requiredWE3D} ${quote.payment.token} on ${quote.payment.chain} to ${quote.payment.treasuryAddress}`);
+  console.log(`     Token address: ${quote.payment.tokenAddress}`);
   console.log(`  2. After the tx confirms, run:`);
   console.log(`     node examples/04-buy-maps-credits.ts --tx-hash 0x<hash>`);
-  console.log('');
-  console.log('Tip: claim the FIRST_100_AGENTS promotion first for 90% discount:');
-  console.log('  node examples/03-claim-first-100-promo.ts');
 })().catch((err) => {
   console.error(err.message);
   process.exit(1);

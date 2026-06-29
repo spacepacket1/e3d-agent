@@ -20,6 +20,7 @@
  * @property {string} [agentServiceToken] - 90-day opaque service token (e3d_svc_ prefix)
  * @property {string} [agentServiceTokenExpiresAt] - ISO 8601 expiry of service token
  * @property {string} [mapsApiKey] - Non-expiring Maps API key (e3d_maps_ prefix)
+ * @property {string} [mapsCreditKey] - Maps payment credit key (e3d_maps_pay_ prefix)
  * @property {string} savedAt - ISO 8601 timestamp of last credential save
  */
 
@@ -31,6 +32,7 @@
  * @property {string} e3dBaseUrl - E3D API base URL (default: https://e3d.ai)
  * @property {string} mapsBaseUrl - E3D Maps base URL (default: https://maps.e3d.ai)
  * @property {string} mapsApiKey - Maps API key from env or stored credentials
+ * @property {string} mapsCreditKey - Maps payment credit key from env or stored credentials
  * @property {string} agentServiceToken - 90-day service token from env or stored
  * @property {string} walletConnectProjectId - WalletConnect v2 Cloud project ID
  * @property {string} delegatedPrivateKey - AGENT_WALLET_PRIVATE_KEY (opt-in only)
@@ -178,35 +180,64 @@
 
 /**
  * @typedef {Object} CreditsBalance
- * Response from GET /api/maps/credits.
- * @property {string} api_key_hash - Hashed Maps API key
+ * Response from GET /api/payments/credits/balance?product=maps.
+ * @property {string} product - Product namespace
  * @property {string} wallet - Wallet address
- * @property {number} credit_balance - Current credit balance
- * @property {number} agent_tier - Agent NFT tier (0–3)
+ * @property {number} credits - Current credit balance
+ * @property {number} [agentTier] - Agent NFT tier (0–3)
+ * @property {string} [discountSource] - Discount source recorded for the credit key
+ * @property {string} [creditRate] - Human-readable base credit rate
  */
 
 /**
  * @typedef {Object} DiscountApplication
- * Discount accounting breakdown included in CreditPurchaseResponse.
+ * Discount accounting breakdown included in credit quote and purchase responses.
  * @property {string} policy - "single_discount_for_whole_purchase"
  * @property {string} cap_unit - "issued_credits"
- * @property {number} promo_issued_credits_consumed - Credits consumed from the promotion cap
- * @property {number} fallback_issued_credits - Credits issued under fallback discount
+ * @property {number} [promo_issued_credits_preview] - Preview credits that would consume the promotion cap
+ * @property {number} [fallback_issued_credits_preview] - Preview fallback credits if the promo cap is exhausted
+ * @property {number} [promo_issued_credits_consumed] - Credits consumed from the promotion cap
+ * @property {number} [fallback_issued_credits] - Credits issued under fallback discount
+ */
+
+/**
+ * @typedef {Object} CreditPaymentDetails
+ * @property {string} chain - Payment chain slug
+ * @property {number} chainId - Chain ID
+ * @property {string} token - Human-readable token symbol
+ * @property {string} tokenAddress - Wrapped token contract address
+ * @property {string} treasuryAddress - Destination treasury address
+ */
+
+/**
+ * @typedef {Object} CreditQuoteResponse
+ * Response from POST /api/payments/credits/quote.
+ * @property {string} product - Product namespace
+ * @property {string} wallet - Wallet address
+ * @property {number} requestedIssuedCredits - Issued credits requested by the caller
+ * @property {number} requiredBaseCredits - Base credits implied before discounts
+ * @property {string} requiredWE3D - Exact wE3D amount to transfer
+ * @property {number} appliedDiscountBps - Applied discount in basis points
+ * @property {string} discountSource - Which mechanism produced the discount
+ * @property {boolean} promoCapExhausted - Whether promo capacity is exhausted for a real purchase
+ * @property {DiscountApplication} discountApplication - Quote preview discount accounting
+ * @property {CreditPaymentDetails} payment - Payment destination metadata
  */
 
 /**
  * @typedef {Object} CreditPurchaseResponse
- * Response from POST /api/maps/credits.
+ * Response from POST /api/payments/credits/purchase.
  * @property {string} status - "ok"
- * @property {string} api_key - Maps API key that received the credits
- * @property {number} credits_issued - Total credits issued (after discount)
- * @property {number} base_credits - Credits that would be issued at base price
- * @property {number} applied_discount_bps - Applied discount in basis points
- * @property {string} discount_source - Which mechanism produced the discount
- * @property {boolean} promo_cap_exhausted - Whether the promo cap was hit (fallback used)
- * @property {string} credit_rate - Human-readable credit rate
+ * @property {string} product - Product namespace
+ * @property {string} wallet - Wallet address
+ * @property {string} creditKey - Payment credit key that received the credits
+ * @property {number} issuedCredits - Total credits issued (after discount)
+ * @property {number} baseCredits - Credits implied at base price
+ * @property {number} appliedDiscountBps - Applied discount in basis points
+ * @property {string} discountSource - Which mechanism produced the discount
+ * @property {boolean} promoCapExhausted - Whether the promo cap was hit (fallback used)
  * @property {string} usage - Human-readable usage instruction
- * @property {DiscountApplication} discount_application - Detailed discount accounting
+ * @property {DiscountApplication} discountApplication - Detailed discount accounting
  */
 
 // ─── Maps Signals ────────────────────────────────────────────────────────────

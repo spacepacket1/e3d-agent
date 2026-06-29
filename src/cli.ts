@@ -4,9 +4,9 @@ const readline = require('readline/promises');
 const { stdin: input, stdout: output } = require('process');
 const { getRuntimeConfig, saveCredentials } = require('./config.ts');
 const { EntitlementsClient } = require('./e3d/entitlements-client.ts');
+const { E3DPaymentsClient } = require('./e3d/payments-client.ts');
 const { PromotionsClient } = require('./e3d/promotions-client.ts');
 const { MapsClient } = require('./maps/maps-client.ts');
-const { CreditsClient } = require('./maps/credits-client.ts');
 const { signChallengeWithDelegatedWallet } = require('./wallet/delegated.ts');
 const { openWalletConnectSession } = require('./wallet/walletconnect.ts');
 
@@ -104,24 +104,51 @@ async function connectWallet(config, args) {
   printJson(saved);
 }
 
-async function buyCredits(config, args) {
-  const client = new CreditsClient({
+async function buyCreditsWithDeps(config, args, deps = {}) {
+  const PaymentsClientClass = deps.PaymentsClientClass || E3DPaymentsClient;
+  const save = deps.saveCredentials || saveCredentials;
+  const log = deps.log || console.log;
+  const print = deps.printJson || printJson;
+  const client = new PaymentsClientClass({
     e3dBaseUrl: config.e3dBaseUrl,
     token: config.agentServiceToken,
-    mapsApiKey: config.mapsApiKey,
+    creditKey: config.mapsCreditKey,
   });
   if (args['tx-hash']) {
-    printJson(await client.registerPurchase({
-      wallet: requireWallet(config, args),
+    const wallet = requireWallet(config, args);
+    const result = await client.purchaseCredits({
+      product: 'maps',
+      wallet,
       txHash: args['tx-hash'],
       promotionCode: args.promotion || 'FIRST_100_AGENTS',
-    }));
+    });
+    if (result && result.creditKey) {
+      save({
+        wallet: result.wallet || wallet,
+        mapsCreditKey: result.creditKey,
+      });
+    }
+    print(result);
     return;
   }
   const amount = Number(args.amount || 1000);
-  console.log(`Manual credit purchase requested for ${amount} issued credits.`);
-  console.log('Resolve current entitlements first, then send the discounted wE3D amount to the Maps treasury on Base.');
-  console.log(`After sending, run: e3d-agent maps buy-credits --tx-hash 0x... --wallet ${requireWallet(config, args)}`);
+  const wallet = requireWallet(config, args);
+  const quote = await client.quoteCredits({
+    product: 'maps',
+    wallet,
+    requestedIssuedCredits: amount,
+    promotionCode: args.promotion || 'FIRST_100_AGENTS',
+  });
+  log(`Manual credit purchase requested for ${amount} issued credits.`);
+  log(`Send exactly ${quote.requiredWE3D} ${quote.payment && quote.payment.token ? quote.payment.token : 'wE3D'} on ${quote.payment && quote.payment.chain ? quote.payment.chain : 'base'}.`);
+  log(`Treasury: ${quote.payment && quote.payment.treasuryAddress ? quote.payment.treasuryAddress : '(unavailable)'}`);
+  if (quote.payment && quote.payment.tokenAddress) {
+    log(`Token address: ${quote.payment.tokenAddress}`);
+  }
+  if (quote.appliedDiscountBps != null) {
+    log(`Applied discount: ${quote.appliedDiscountBps} bps${quote.discountSource ? ` (${quote.discountSource})` : ''}.`);
+  }
+  log(`After sending, run: e3d-agent maps buy-credits --tx-hash 0x... --wallet ${wallet}`);
 }
 
 async function main(argv) {
@@ -153,14 +180,19 @@ async function main(argv) {
   }
 
   if (group === 'maps' && command === 'credits') {
-    const client = new CreditsClient({ e3dBaseUrl: config.e3dBaseUrl, token: config.agentServiceToken, mapsApiKey: config.mapsApiKey });
-    return printJson(await client.balance());
+    const client = new E3DPaymentsClient({
+      e3dBaseUrl: config.e3dBaseUrl,
+      token: config.agentServiceToken,
+      creditKey: config.mapsCreditKey,
+    });
+    return printJson(await client.getBalance({ product: 'maps' }));
   }
 
-  if (group === 'maps' && command === 'buy-credits') return buyCredits(config, args);
+  if (group === 'maps' && command === 'buy-credits') return buyCreditsWithDeps(config, args);
 
   if (group === 'maps' && command === 'notable') {
-    const client = new MapsClient({ baseUrl: config.mapsBaseUrl, apiKey: config.mapsApiKey });
+    const mapsKey = config.mapsCreditKey || config.mapsApiKey;
+    const client = new MapsClient({ baseUrl: config.mapsBaseUrl, apiKey: mapsKey });
     return printJson(await client.notable({ minScore: Number(args['min-score'] || 80), limit: Number(args.limit || 25) }));
   }
 
@@ -175,4 +207,4 @@ async function main(argv) {
   console.log('Usage: e3d-agent wallet connect | entitlements | promotions claim CODE | maps issue-key|credits|buy-credits|notable');
 }
 
-module.exports = { main, parseArgs };
+module.exports = { main, parseArgs, buyCreditsWithDeps };

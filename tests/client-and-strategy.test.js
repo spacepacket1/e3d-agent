@@ -9,8 +9,10 @@ const path = require('path');
 const test = require('node:test');
 
 const { requestJson } = require('../src/http.ts');
+const { E3DPaymentsClient } = require('../src/e3d/payments-client.ts');
 const { MapsClient } = require('../src/maps/maps-client.ts');
 const { EntitlementsClient } = require('../src/e3d/entitlements-client.ts');
+const { buyCreditsWithDeps } = require('../src/cli.ts');
 const { assertDelegatedTransactionsAllowed } = require('../src/wallet/delegated.ts');
 const { watchNotableSignals } = require('../src/strategies/notable-signal-trigger.ts');
 const { saveCredentials, loadStore } = require('../src/config.ts');
@@ -56,6 +58,94 @@ test('EntitlementsClient uses POST body for wallet resolution', async () => {
   assert.equal(observed.url, 'https://e3d.example/api/entitlements/resolve');
   assert.match(observed.options.body, /0x1111111111111111111111111111111111111111/);
   global.fetch = originalFetch;
+});
+
+test('E3DPaymentsClient uses product payment endpoints', async () => {
+  const originalFetch = global.fetch;
+  const observed = [];
+  global.fetch = async (url, options) => {
+    observed.push({ url, options });
+    return { ok: true, text: async () => JSON.stringify({ ok: true }) };
+  };
+  const client = new E3DPaymentsClient({ e3dBaseUrl: 'https://e3d.example', token: 'e3d_svc_test', creditKey: 'e3d_maps_pay_test' });
+  await client.quoteCredits({ product: 'maps', wallet: '0xabc', requestedIssuedCredits: 1000, promotionCode: 'FIRST_100_AGENTS' });
+  await client.purchaseCredits({ product: 'maps', wallet: '0xabc', txHash: '0x123', promotionCode: 'FIRST_100_AGENTS' });
+  await client.getBalance({ product: 'maps' });
+  assert.equal(observed[0].url, 'https://e3d.example/api/payments/credits/quote');
+  assert.equal(observed[1].url, 'https://e3d.example/api/payments/credits/purchase');
+  assert.equal(observed[2].url, 'https://e3d.example/api/payments/credits/balance?product=maps');
+  assert.match(observed[0].options.body, /"requestedIssuedCredits":1000/);
+  assert.match(observed[1].options.body, /"txHash":"0x123"/);
+  global.fetch = originalFetch;
+});
+
+test('buyCredits quotes before printing transfer instructions', async () => {
+  const calls = [];
+  const lines = [];
+  class FakePaymentsClient {
+    async quoteCredits(payload) {
+      calls.push(['quote', payload]);
+      return {
+        requiredWE3D: '0.1',
+        appliedDiscountBps: 9000,
+        discountSource: 'FIRST_100_AGENTS',
+        payment: {
+          chain: 'base',
+          token: 'wE3D',
+          tokenAddress: '0xtoken',
+          treasuryAddress: '0xtreasury',
+        },
+      };
+    }
+    async purchaseCredits(payload) {
+      calls.push(['purchase', payload]);
+      return { status: 'ok', creditKey: 'e3d_maps_pay_test', wallet: payload.wallet };
+    }
+  }
+  await buyCreditsWithDeps({
+    e3dBaseUrl: 'https://e3d.example',
+    agentServiceToken: 'e3d_svc_test',
+    mapsCreditKey: '',
+    wallet: '0x1111111111111111111111111111111111111111',
+  }, {
+    amount: '1000',
+  }, {
+    PaymentsClientClass: FakePaymentsClient,
+    log: (line) => lines.push(line),
+    saveCredentials: () => {
+      throw new Error('saveCredentials should not run during quote flow');
+    },
+  });
+  assert.deepEqual(calls.map(([name]) => name), ['quote']);
+  assert.match(lines.join('\n'), /Send exactly 0.1 wE3D on base/);
+  assert.match(lines.join('\n'), /0xtreasury/);
+});
+
+test('buyCredits registers purchase and saves returned payment credit key', async () => {
+  const calls = [];
+  const saved = [];
+  class FakePaymentsClient {
+    async purchaseCredits(payload) {
+      calls.push(['purchase', payload]);
+      return { status: 'ok', creditKey: 'e3d_maps_pay_test', wallet: payload.wallet };
+    }
+  }
+  let printed;
+  await buyCreditsWithDeps({
+    e3dBaseUrl: 'https://e3d.example',
+    agentServiceToken: 'e3d_svc_test',
+    mapsCreditKey: '',
+    wallet: '0x1111111111111111111111111111111111111111',
+  }, {
+    'tx-hash': '0x123',
+  }, {
+    PaymentsClientClass: FakePaymentsClient,
+    saveCredentials: (record) => saved.push(record),
+    printJson: (value) => { printed = value; },
+  });
+  assert.deepEqual(calls.map(([name]) => name), ['purchase']);
+  assert.equal(saved[0].mapsCreditKey, 'e3d_maps_pay_test');
+  assert.equal(printed.creditKey, 'e3d_maps_pay_test');
 });
 
 test('delegated transactions require second explicit opt-in', () => {

@@ -1,4 +1,4 @@
-e3d-agent is a reference scaffold for building E3D Maps agents that verify wallet ownership, resolve E3D entitlements, issue service tokens and Maps API keys, manage Maps credits, and run headlessly after onboarding.
+e3d-agent is a reference scaffold for building E3D Maps agents that verify wallet ownership, resolve E3D entitlements, quote and register E3D product credit purchases for Maps, issue service tokens and Maps API keys, and run headlessly after onboarding.
 
 AI-readable references:
 
