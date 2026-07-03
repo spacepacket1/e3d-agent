@@ -19,6 +19,13 @@ class MapsClient {
     });
   }
 
+  route(routeId) {
+    return requestJson(`${this.baseUrl}/api/maps/route/${encodeURIComponent(routeId)}`, {
+      method: 'GET',
+      headers: bearer(this.apiKey),
+    });
+  }
+
   freeHealth() {
     return requestJson(`${this.baseUrl}/api/maps/health`, { method: 'GET' });
   }

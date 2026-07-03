@@ -8,10 +8,15 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.js",
+    "typecheck": "./node_modules/.bin/tsc",
     "check": "node tests/acceptance-check.js",
     "example:entitlements": "node examples/02-check-entitlements.ts",
     "example:maps-notable": "node examples/05-query-maps-notable.ts",
-    "example:headless": "node examples/06-headless-loop.ts --once"
+    "example:headless": "node examples/06-headless-loop.ts --once",
+    "example:route-onchain": "node examples/08-route-triggered-onchain.ts --once --yes"
+  },
+  "devDependencies": {
+    "typescript": "^5.0.0"
   },
   "dependencies": {
     "@walletconnect/sign-client": "^2.21.0",
