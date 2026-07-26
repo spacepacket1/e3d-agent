@@ -26,4 +26,20 @@ function bearer(token) {
   return { authorization: `Bearer ${token}` };
 }
 
-module.exports = { requestJson, bearer };
+function optionalBearer(token) {
+  return token ? bearer(token) : {};
+}
+
+function joinUrl(baseUrl, path) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const suffix = String(path || '').replace(/^\/+/, '');
+  return `${base}/${suffix}`;
+}
+
+function e3dApiUrl(baseUrl, apiPath) {
+  const base = String(baseUrl || '').replace(/\/+$/, '');
+  const path = String(apiPath || '').replace(/^\/+/, '');
+  return joinUrl(base, path.startsWith('api/') ? path : `api/${path}`);
+}
+
+module.exports = { requestJson, bearer, optionalBearer, joinUrl, e3dApiUrl };

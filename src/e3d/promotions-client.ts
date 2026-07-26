@@ -1,6 +1,6 @@
 'use strict';
 
-const { requestJson, bearer } = require('../http.ts');
+const { requestJson, bearer, e3dApiUrl } = require('../http.ts');
 
 class PromotionsClient {
   constructor({ baseUrl, token } = {}) {
@@ -9,7 +9,7 @@ class PromotionsClient {
   }
 
   claim({ code, wallet, agentName = 'e3d-agent', agentDescription = 'E3D Maps headless agent scaffold.', token } = {}) {
-    return requestJson(`${this.baseUrl}/api/entitlements/promotions/claim`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/promotions/claim'), {
       method: 'POST',
       headers: bearer(token || this.token),
       body: JSON.stringify({ code, wallet, agentName, agentDescription }),

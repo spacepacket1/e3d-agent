@@ -6,6 +6,9 @@ const path = require('path');
 
 const DEFAULT_E3D_BASE_URL = 'https://e3d.ai';
 const DEFAULT_MAPS_BASE_URL = 'https://maps.e3d.ai';
+const DEFAULT_POD2VID_BASE_URL = 'https://cast.e3d.ai';
+const DEFAULT_ETHEREUM_RPC_URL = 'https://ethereum.publicnode.com';
+const DEFAULT_BASE_RPC_URL = 'https://mainnet.base.org';
 
 function readDotEnv(filePath = path.join(process.cwd(), '.env')) {
   if (!fs.existsSync(filePath)) return {};
@@ -59,9 +62,13 @@ function getRuntimeConfig() {
   return {
     e3dBaseUrl: env('E3D_BASE_URL', DEFAULT_E3D_BASE_URL).replace(/\/+$/, ''),
     mapsBaseUrl: env('E3D_MAPS_BASE_URL', DEFAULT_MAPS_BASE_URL).replace(/\/+$/, ''),
+    pod2vidBaseUrl: env('E3D_POD2VID_BASE_URL', DEFAULT_POD2VID_BASE_URL).replace(/\/+$/, ''),
     mapsApiKey: env('E3D_MAPS_API_KEY', stored.mapsApiKey || ''),
     mapsCreditKey: env('E3D_MAPS_CREDIT_KEY', stored.mapsCreditKey || ''),
+    pod2vidCreditKey: env('E3D_POD2VID_CREDIT_KEY', stored.pod2vidCreditKey || ''),
     agentServiceToken: env('E3D_AGENT_SERVICE_TOKEN', stored.agentServiceToken || ''),
+    ethereumRpcUrl: env('ETHEREUM_RPC_URL', DEFAULT_ETHEREUM_RPC_URL),
+    baseRpcUrl: env('BASE_RPC_URL', DEFAULT_BASE_RPC_URL),
     walletConnectProjectId: env('WALLETCONNECT_PROJECT_ID', ''),
     delegatedPrivateKey: env('AGENT_WALLET_PRIVATE_KEY', ''),
     allowDelegatedTransactions: env('E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS', 'false') === 'true',
@@ -73,6 +80,9 @@ function getRuntimeConfig() {
 module.exports = {
   DEFAULT_E3D_BASE_URL,
   DEFAULT_MAPS_BASE_URL,
+  DEFAULT_POD2VID_BASE_URL,
+  DEFAULT_ETHEREUM_RPC_URL,
+  DEFAULT_BASE_RPC_URL,
   getRuntimeConfig,
   saveCredentials,
   loadStore,

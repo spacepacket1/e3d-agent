@@ -15,11 +15,13 @@ class CreditsClient {
     return this.paymentsClient.getBalance({ product: 'maps' });
   }
 
-  registerPurchase({ wallet, txHash, agentTier, promotionCode } = {}) {
+  registerPurchase({ wallet, txHash, agentTier, paymentMethod, paymentChain, promotionCode } = {}) {
     return this.paymentsClient.purchaseCredits({
       product: 'maps',
       wallet,
       txHash,
+      paymentMethod,
+      paymentChain,
       promotionCode,
     });
   }

@@ -21,6 +21,7 @@
  * @property {string} [agentServiceTokenExpiresAt] - ISO 8601 expiry of service token
  * @property {string} [mapsApiKey] - Non-expiring Maps API key (e3d_maps_ prefix)
  * @property {string} [mapsCreditKey] - Maps payment credit key (e3d_maps_pay_ prefix)
+ * @property {string} [pod2vidCreditKey] - Pod2Vid payment credit key (e3d_pod2vid_pay_ prefix)
  * @property {string} savedAt - ISO 8601 timestamp of last credential save
  */
 
@@ -31,8 +32,10 @@
  * @typedef {Object} RuntimeConfig
  * @property {string} e3dBaseUrl - E3D API base URL (default: https://e3d.ai)
  * @property {string} mapsBaseUrl - E3D Maps base URL (default: https://maps.e3d.ai)
+ * @property {string} pod2vidBaseUrl - Cast (pod2vid) API base URL (default: https://cast.e3d.ai)
  * @property {string} mapsApiKey - Maps API key from env or stored credentials
  * @property {string} mapsCreditKey - Maps payment credit key from env or stored credentials
+ * @property {string} pod2vidCreditKey - Pod2Vid payment credit key from env or stored credentials
  * @property {string} agentServiceToken - 90-day service token from env or stored
  * @property {string} walletConnectProjectId - WalletConnect v2 Cloud project ID
  * @property {string} delegatedPrivateKey - AGENT_WALLET_PRIVATE_KEY (opt-in only)
@@ -202,11 +205,15 @@
 
 /**
  * @typedef {Object} CreditPaymentDetails
+ * @property {string} [id] - Payment method ID, e.g. base-we3d or ethereum-e3d
  * @property {string} chain - Payment chain slug
+ * @property {string} [network] - x402/network slug when applicable
  * @property {number} chainId - Chain ID
  * @property {string} token - Human-readable token symbol
- * @property {string} tokenAddress - Wrapped token contract address
+ * @property {string} tokenAddress - ERC-20 token contract address
  * @property {string} treasuryAddress - Destination treasury address
+ * @property {string} [requiredAmount] - Exact human-readable token amount for this quote
+ * @property {boolean} [x402Compatible] - Whether this method can satisfy x402 directly
  */
 
 /**
@@ -217,11 +224,13 @@
  * @property {number} requestedIssuedCredits - Issued credits requested by the caller
  * @property {number} requiredBaseCredits - Base credits implied before discounts
  * @property {string} requiredWE3D - Exact wE3D amount to transfer
+ * @property {string} [requiredE3D] - Exact E3D amount to transfer for Ethereum E3D payment
  * @property {number} appliedDiscountBps - Applied discount in basis points
  * @property {string} discountSource - Which mechanism produced the discount
  * @property {boolean} promoCapExhausted - Whether promo capacity is exhausted for a real purchase
  * @property {DiscountApplication} discountApplication - Quote preview discount accounting
  * @property {CreditPaymentDetails} payment - Payment destination metadata
+ * @property {CreditPaymentDetails[]} [paymentOptions] - Supported payment methods for this quote
  */
 
 /**
@@ -236,6 +245,10 @@
  * @property {number} appliedDiscountBps - Applied discount in basis points
  * @property {string} discountSource - Which mechanism produced the discount
  * @property {boolean} promoCapExhausted - Whether the promo cap was hit (fallback used)
+ * @property {string} [paymentMethod] - Payment method used for settlement
+ * @property {string} [paymentChain] - Chain used for settlement
+ * @property {string} [paymentToken] - Token used for settlement
+ * @property {string} [paymentTxHash] - Registered on-chain transaction hash
  * @property {string} usage - Human-readable usage instruction
  * @property {DiscountApplication} discountApplication - Detailed discount accounting
  */

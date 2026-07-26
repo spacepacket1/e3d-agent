@@ -1,6 +1,6 @@
 'use strict';
 
-const { requestJson, bearer } = require('../http.ts');
+const { requestJson, bearer, e3dApiUrl } = require('../http.ts');
 
 class EntitlementsClient {
   constructor({ baseUrl, token } = {}) {
@@ -9,21 +9,21 @@ class EntitlementsClient {
   }
 
   challenge({ wallet, chain = 'ethereum', purpose = 'agent_onboarding', agentName = 'e3d-agent' }) {
-    return requestJson(`${this.baseUrl}/api/entitlements/challenge`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/challenge'), {
       method: 'POST',
       body: JSON.stringify({ wallet, chain, purpose, agentName }),
     });
   }
 
   verify({ challengeId, wallet, chain = 'ethereum', message, signature }) {
-    return requestJson(`${this.baseUrl}/api/entitlements/verify`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/verify'), {
       method: 'POST',
       body: JSON.stringify({ challengeId, wallet, chain, message, signature }),
     });
   }
 
   issueServiceToken({ wallet, agentName = 'e3d-agent', ttlDays = 90, sessionToken }) {
-    return requestJson(`${this.baseUrl}/api/entitlements/service-token`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/service-token'), {
       method: 'POST',
       headers: bearer(sessionToken || this.token),
       body: JSON.stringify({ wallet, agentName, ttlDays }),
@@ -31,7 +31,7 @@ class EntitlementsClient {
   }
 
   resolve({ wallet, token } = {}) {
-    return requestJson(`${this.baseUrl}/api/entitlements/resolve`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/resolve'), {
       method: 'POST',
       headers: bearer(token || this.token),
       body: JSON.stringify(wallet ? { wallet } : {}),
@@ -39,7 +39,7 @@ class EntitlementsClient {
   }
 
   issueMapsApiKey({ wallet, agentName = 'e3d-agent', token } = {}) {
-    return requestJson(`${this.baseUrl}/api/entitlements/maps/api-key`, {
+    return requestJson(e3dApiUrl(this.baseUrl, '/entitlements/maps/api-key'), {
       method: 'POST',
       headers: bearer(token || this.token),
       body: JSON.stringify({ wallet, agentName }),

@@ -1,6 +1,6 @@
 'use strict';
 
-const { requestJson, bearer } = require('../http.ts');
+const { requestJson, optionalBearer, e3dApiUrl } = require('../http.ts');
 
 class E3DPaymentsClient {
   constructor({ e3dBaseUrl, token, creditKey } = {}) {
@@ -10,9 +10,9 @@ class E3DPaymentsClient {
   }
 
   quoteCredits({ product = 'maps', wallet, requestedIssuedCredits, promotionCode } = {}) {
-    return requestJson(`${this.e3dBaseUrl}/api/payments/credits/quote`, {
+    return requestJson(e3dApiUrl(this.e3dBaseUrl, '/payments/credits/quote'), {
       method: 'POST',
-      headers: bearer(this.token),
+      headers: optionalBearer(this.token),
       body: JSON.stringify({
         product,
         wallet,
@@ -22,14 +22,16 @@ class E3DPaymentsClient {
     });
   }
 
-  purchaseCredits({ product = 'maps', wallet, txHash, promotionCode } = {}) {
-    return requestJson(`${this.e3dBaseUrl}/api/payments/credits/purchase`, {
+  purchaseCredits({ product = 'maps', wallet, txHash, paymentMethod, paymentChain, promotionCode } = {}) {
+    return requestJson(e3dApiUrl(this.e3dBaseUrl, '/payments/credits/purchase'), {
       method: 'POST',
-      headers: bearer(this.token),
+      headers: optionalBearer(this.token),
       body: JSON.stringify({
         product,
         wallet,
         txHash,
+        paymentMethod,
+        paymentChain,
         promotionCode,
       }),
     });
@@ -38,9 +40,9 @@ class E3DPaymentsClient {
   getBalance({ product = 'maps' } = {}) {
     const authToken = this.token || this.creditKey;
     const query = this.token ? `?product=${encodeURIComponent(product)}` : '';
-    return requestJson(`${this.e3dBaseUrl}/api/payments/credits/balance${query}`, {
+    return requestJson(`${e3dApiUrl(this.e3dBaseUrl, '/payments/credits/balance')}${query}`, {
       method: 'GET',
-      headers: bearer(authToken),
+      headers: optionalBearer(authToken),
     });
   }
 }

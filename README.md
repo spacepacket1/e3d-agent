@@ -36,10 +36,89 @@ e3d-agent promotions claim FIRST_100_AGENTS
 e3d-agent maps issue-key
 e3d-agent maps credits
 e3d-agent maps buy-credits --amount 1000
+e3d-agent maps buy-credits --amount 1000 --payment-method ethereum-e3d
+E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS=true e3d-agent maps buy-credits --amount 1000 --payment-method ethereum-e3d --send --yes
 e3d-agent maps notable --min-score 80
+e3d-agent pod2vid credits
+e3d-agent pod2vid buy-credits --amount 1000 --payment-method base-we3d
+e3d-agent pod2vid render --transcript ./script.txt --preset transcript_short --webhook https://agent.example.com/hooks/pod2vid --wait --download ./output
+e3d-agent pod2vid revise --job pod2vid_job_... --type subtitle_style --subtitle-style bold_mobile --wait --download ./output
+e3d-agent pod2vid archive --job pod2vid_job_...
 ```
 
-`maps buy-credits --amount` requests issued credits from E3D. The agent now quotes the exact wE3D transfer first, prints the chain/token/treasury details, then registers the confirmed transfer through `/api/payments/credits/purchase`. Successful purchases return a Maps payment credit key stored as `E3D_MAPS_CREDIT_KEY`.
+`maps buy-credits --amount` requests issued credits from E3D. The agent quotes the exact transfer first, prints the chain/token/treasury details, then registers the confirmed transfer through `/api/payments/credits/purchase`. Use `--payment-method base-we3d` for x402-compatible wE3D on Base, or `--payment-method ethereum-e3d` for direct E3D on Ethereum. Add `--send --yes` only when running with `AGENT_WALLET_PRIVATE_KEY` and `E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS=true`; this submits the ERC-20 transfer, waits for confirmation, registers the purchase, and stores the returned Maps payment credit key as `E3D_MAPS_CREDIT_KEY`.
+
+## Paid Maps API Flow
+
+Agents and scripts should use E3D Product Payments to buy product credits, then call the paid product API with the returned credit key. For Maps, the product is `maps` and successful purchases return an `e3d_maps_pay_...` key.
+
+Run entitlement discovery before paid actions so the E3D API can apply the current best discount:
+
+```bash
+node bin/e3d-agent.js entitlements
+```
+
+Buy Maps credits. The manual form prints the exact token amount, chain, token contract, and treasury address, then tells you how to register the confirmed transaction hash:
+
+```bash
+node bin/e3d-agent.js maps buy-credits \
+  --amount 1000 \
+  --wallet 0xYourWallet \
+  --payment-method ethereum-e3d
+```
+
+For fully headless delegated-wallet operation, use the explicit transaction opt-in path:
+
+```bash
+AGENT_WALLET_PRIVATE_KEY=0x... \
+E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS=true \
+ETHEREUM_RPC_URL=https://mainnet.infura.io/v3/YOUR_INFURA_PROJECT_ID \
+node bin/e3d-agent.js maps buy-credits \
+  --amount 1000 \
+  --wallet 0xYourWallet \
+  --payment-method ethereum-e3d \
+  --send \
+  --yes
+```
+
+The command stores the returned credit key in local agent credentials. Scripts can also pass it explicitly:
+
+```bash
+E3D_MAPS_CREDIT_KEY=e3d_maps_pay_... \
+node bin/e3d-agent.js maps notable --min-score 80 --limit 5
+```
+
+That CLI call maps to the paid Maps API request:
+
+```http
+GET https://maps.e3d.ai/api/maps/notable?min_score=80&limit=5
+Authorization: Bearer <E3D_MAPS_CREDIT_KEY>
+```
+
+Check remaining Maps credits with:
+
+```bash
+node bin/e3d-agent.js maps credits
+```
+
+This product-credit pattern is intended to extend to other E3D-hosted apps that use E3D payment services. Future products, such as `pod2vid.e3d.ai`, should quote and purchase credits through the shared E3D payment APIs, store the returned product credit key in the product-specific environment variable, and send it as `Authorization: Bearer <credit_key>` when calling that product API.
+
+## Pod2Vid
+
+Phase 5 adds first-class Pod2Vid support to the scaffold. The hosted product uses `product=pod2vid` for quotes and purchases, stores the returned payment key as `E3D_POD2VID_CREDIT_KEY`, and uses that bearer token for render, revision, archive, and artifact requests.
+
+Typical flow:
+
+```bash
+e3d-agent entitlements
+e3d-agent pod2vid buy-credits --amount 1000 --payment-method base-we3d
+e3d-agent pod2vid quote --transcript ./script.txt --preset transcript_short
+e3d-agent pod2vid render --transcript ./script.txt --preset transcript_short --webhook https://agent.example.com/hooks/pod2vid --wait --download ./output
+e3d-agent pod2vid revise --job pod2vid_job_... --type subtitle_style --subtitle-style bold_mobile --wait --download ./output
+e3d-agent pod2vid archive --job pod2vid_job_...
+```
+
+See `docs/pod2vid.md` and `openapi/e3d-pod2vid.yaml` for the command and endpoint details.
 
 ## Examples
 
@@ -47,12 +126,18 @@ e3d-agent maps notable --min-score 80
 - `examples/05-query-maps-notable.ts` uses an existing Maps API key for a paid endpoint.
 - `examples/06-headless-loop.ts` runs after onboarding with `E3D_MAPS_CREDIT_KEY` or `E3D_MAPS_API_KEY`, and optionally `E3D_AGENT_SERVICE_TOKEN`.
 - `examples/07-notable-triggered-onchain.ts` shows the Maps-signal-to-Ethereum-action pattern with fail-closed transaction guards.
+- `examples/08-pod2vid-render.ts` renders a transcript job and waits for completion.
+- `examples/09-pod2vid-headless-publish.ts` shows a guarded headless render-to-publish flow.
+- `examples/10-pod2vid-webhook.ts` submits a render with `webhookUrl`.
+- `examples/11-pod2vid-revise.ts` creates a subtitle-style revision job.
+- `examples/12-pod2vid-ipfs-archive.ts` archives a completed job to IPFS.
 
 ## Repository Layout
 
 - `src/e3d/` entitlement, promotion, and payment clients.
 - `src/maps/` Maps API client plus a thin deprecated credits wrapper.
 - `src/wallet/` WalletConnect and delegated wallet helpers.
+- `src/pod2vid/` Pod2Vid API client.
 - `src/strategies/` reusable agent strategy helpers.
 - `docs/` AI-readable operational guidance.
 - `openapi/` machine-readable API references.
