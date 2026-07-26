@@ -50,6 +50,7 @@ function assertDelegatedTransactionsAllowed(config, tx, { yes = false } = {}) {
 module.exports = {
   hasDelegatedWallet,
   warnDelegatedWallet,
+  getDelegatedAccount,
   signChallengeWithDelegatedWallet,
   assertDelegatedTransactionsAllowed,
 };

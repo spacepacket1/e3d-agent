@@ -16,6 +16,7 @@ const { Pod2VidClient } = require('../src/pod2vid/pod2vid-client.ts');
 const { buyCreditsWithDeps, buildPod2VidJobRequest, buildRevisionRequest, main } = require('../src/cli.ts');
 const { assertDelegatedTransactionsAllowed } = require('../src/wallet/delegated.ts');
 const { watchNotableSignals } = require('../src/strategies/notable-signal-trigger.ts');
+const { ensureMapsCredits } = require('../src/strategies/ensure-maps-credits.ts');
 const { saveCredentials, loadStore } = require('../src/config.ts');
 
 function withEnv(patch, fn) {
@@ -655,6 +656,46 @@ test('watchNotableSignals invokes callback for matching signals once', async () 
     onSignal: async (signal) => seen.push(signal.id),
   });
   assert.deepEqual(seen, ['a']);
+});
+
+test('MapsClient.route calls the route endpoint with bearer auth', async () => {
+  const originalFetch = global.fetch;
+  let observed;
+  global.fetch = async (url, options) => {
+    observed = { url, options };
+    return { ok: true, text: async () => JSON.stringify({ routeId: 'r1', score: 72, status: 'normal' }) };
+  };
+  const client = new MapsClient({ baseUrl: 'https://maps.example', apiKey: 'e3d_maps_test' });
+  const result = await client.route('r1');
+  assert.equal(observed.url, 'https://maps.example/api/maps/route/r1');
+  assert.equal(observed.options.headers.authorization, 'Bearer e3d_maps_test');
+  assert.equal(result.routeId, 'r1');
+  global.fetch = originalFetch;
+});
+
+test('ensureMapsCredits calls onLow when credits are below threshold', async () => {
+  let onLowArgs;
+  const result = await ensureMapsCredits({
+    creditsClient: { getBalance: async () => ({ credits: 100 }) },
+    minCredits: 500,
+    buyAmount: 2000,
+    wallet: '0xabc',
+    onLow: (args) => { onLowArgs = args; return { ok: true, credits: 2100, action: 'replenished' }; },
+  });
+  assert.deepEqual(onLowArgs, { current: 100, buyAmount: 2000, wallet: '0xabc' });
+  assert.equal(result.action, 'replenished');
+});
+
+test('ensureMapsCredits returns ok when credits meet threshold', async () => {
+  let onLowCalled = false;
+  const result = await ensureMapsCredits({
+    creditsClient: { getBalance: async () => ({ credits: 1000 }) },
+    minCredits: 500,
+    onLow: () => { onLowCalled = true; },
+  });
+  assert.equal(result.ok, true);
+  assert.equal(result.action, 'none');
+  assert.equal(onLowCalled, false);
 });
 
 test('credential store writes wallet-keyed config with private permissions', () => {

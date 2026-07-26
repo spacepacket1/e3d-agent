@@ -40,6 +40,7 @@
  * @property {string} walletConnectProjectId - WalletConnect v2 Cloud project ID
  * @property {string} delegatedPrivateKey - AGENT_WALLET_PRIVATE_KEY (opt-in only)
  * @property {boolean} allowDelegatedTransactions - E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS
+ * @property {string} rpcUrl - Optional Ethereum RPC URL for transaction submission (E3D_AGENT_RPC_URL)
  * @property {string} wallet - Most recently onboarded wallet address
  * @property {string} configPath - Absolute path to config.json
  */

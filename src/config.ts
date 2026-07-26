@@ -72,6 +72,7 @@ function getRuntimeConfig() {
     walletConnectProjectId: env('WALLETCONNECT_PROJECT_ID', ''),
     delegatedPrivateKey: env('AGENT_WALLET_PRIVATE_KEY', ''),
     allowDelegatedTransactions: env('E3D_AGENT_ALLOW_DELEGATED_TRANSACTIONS', 'false') === 'true',
+    rpcUrl: env('E3D_AGENT_RPC_URL', ''),
     wallet: stored.wallet || '',
     configPath: getConfigPath(),
   };

@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 'use strict';
 require.extensions['.ts'] = require.extensions['.js'];
-const { getRuntimeConfig } = require('../src/config.ts');
+const { getRuntimeConfig, saveCredentials } = require('../src/config.ts');
 const { E3DPaymentsClient } = require('../src/e3d/payments-client.ts');
 const { MapsClient } = require('../src/maps/maps-client.ts');
-const { ensureMapsCredits } = require('../src/strategies/ensure-maps-credits.ts');
+const { ensureMapsCredits, autoReplenishMapsCredits } = require('../src/strategies/ensure-maps-credits.ts');
+const { hasDelegatedWallet } = require('../src/wallet/delegated.ts');
 const { watchNotableSignals } = require('../src/strategies/notable-signal-trigger.ts');
 
 (async () => {
@@ -18,11 +19,29 @@ const { watchNotableSignals } = require('../src/strategies/notable-signal-trigge
     token: config.agentServiceToken,
     creditKey: config.mapsCreditKey,
   });
+
+  const canAutoReplenish = hasDelegatedWallet(config) && config.allowDelegatedTransactions && Boolean(config.agentServiceToken);
+
   if (config.agentServiceToken) {
-    await ensureMapsCredits({ creditsClient, minCredits: 500, buyAmount: 2000, wallet: config.wallet }).catch((err) => {
+    await ensureMapsCredits({
+      creditsClient,
+      minCredits: 500,
+      buyAmount: 2000,
+      wallet: config.wallet,
+      onLow: canAutoReplenish
+        ? ({ buyAmount, wallet }) => autoReplenishMapsCredits({
+            creditsClient,
+            buyAmount,
+            wallet,
+            config,
+            saveCredentials: (record) => saveCredentials(record),
+          })
+        : undefined,
+    }).catch((err) => {
       console.warn(`Credit check skipped: ${err.message}`);
     });
   }
+
   await watchNotableSignals({
     mapsClient,
     minScore: 80,
