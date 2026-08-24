@@ -52,6 +52,8 @@ e3d-agent pod2vid archive --job pod2vid_job_...
 
 Agents and scripts should use E3D Product Payments to buy product credits, then call the paid product API with the returned credit key. For Maps, the product is `maps` and successful purchases return an `e3d_maps_pay_...` key.
 
+This repository does not publish a separate client SDK. The supported integration path is to use the in-repo `EntitlementsClient`, `E3DPaymentsClient`, and the runnable example at `examples/04-buy-maps-credits.ts`. Do not place private keys in client constructors; transaction signing belongs in WalletConnect, a wallet deep link, or another injected executor outside those HTTP clients.
+
 Run entitlement discovery before paid actions so the E3D API can apply the current best discount:
 
 ```bash
@@ -66,6 +68,26 @@ node bin/e3d-agent.js maps buy-credits \
   --wallet 0xYourWallet \
   --payment-method ethereum-e3d
 ```
+
+For the server-side payment rail example, run:
+
+```bash
+node examples/04-buy-maps-credits.ts \
+  --amount 1000 \
+  --wallet 0xYourWallet \
+  --payment-method ethereum-e3d
+```
+
+That example documents the supported order of operations:
+
+1. Inspect entitlements with `EntitlementsClient`.
+2. Obtain an authoritative quote with `E3DPaymentsClient`.
+3. Execute the quoted transfer with an injected wallet executor, or provide `--tx-hash` from an externally confirmed wallet transfer.
+4. Submit the purchase to `/api/payments/credits/purchase`.
+5. Store the returned bearer key in secure local storage or `E3D_MAPS_CREDIT_KEY`.
+6. Reissue Maps API keys after relevant on-chain state changes because capabilities are snapshotted at issuance.
+
+The example intentionally refuses secret wallet credentials on its default path. If you embed it in your own runtime, inject an `executeTransfer` callback instead of adding signing material to `E3DPaymentsClient` or `EntitlementsClient`.
 
 For fully headless delegated-wallet operation, use the explicit transaction opt-in path:
 
@@ -123,6 +145,7 @@ See `docs/pod2vid.md` and `openapi/e3d-pod2vid.yaml` for the command and endpoin
 ## Examples
 
 - `examples/02-check-entitlements.ts` checks entitlements and calls a free Maps health endpoint.
+- `examples/04-buy-maps-credits.ts` demonstrates entitlement discovery, authoritative quoting, external or injected transfer execution, purchase submission, and safe `E3D_MAPS_CREDIT_KEY` handling.
 - `examples/05-query-maps-notable.ts` uses an existing Maps API key for a paid endpoint.
 - `examples/06-headless-loop.ts` runs after onboarding with `E3D_MAPS_CREDIT_KEY` or `E3D_MAPS_API_KEY`, and optionally `E3D_AGENT_SERVICE_TOKEN`.
 - `examples/07-notable-triggered-onchain.ts` shows the Maps-signal-to-Ethereum-action pattern with fail-closed transaction guards.
