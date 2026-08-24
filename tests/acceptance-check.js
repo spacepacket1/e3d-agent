@@ -7,6 +7,10 @@ const path = require('path');
 const root = path.resolve(__dirname, '..');
 const read = (file) => fs.readFileSync(path.join(root, file), 'utf8');
 const exists = (file) => fs.existsSync(path.join(root, file));
+const stripStringsAndComments = (source) => source
+  .replace(/\/\*[\s\S]*?\*\//g, ' ')
+  .replace(/\/\/.*$/gm, ' ')
+  .replace(/(['"`])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
 
 for (const file of [
   'README.md',
@@ -23,6 +27,7 @@ for (const file of [
   'src/maps/credits-client.ts',
   'src/pod2vid/pod2vid-client.ts',
   'examples/02-check-entitlements.ts',
+  'examples/04-buy-maps-credits.ts',
   'examples/05-query-maps-notable.ts',
   'examples/06-headless-loop.ts',
   'examples/08-pod2vid-render.ts',
@@ -53,6 +58,9 @@ assert.match(readme, /E3D_MAPS_CREDIT_KEY/, 'README covers stored Maps payment k
 assert.match(readme, /E3D_POD2VID_CREDIT_KEY/, 'README covers stored Pod2Vid payment key');
 assert.match(readme, /\/api\/payments\/credits\/purchase/, 'README points at E3D payments purchase API');
 assert.match(readme, /pod2vid/i, 'README covers Pod2Vid flow');
+assert.match(readme, /E3DPaymentsClient/, 'README points to E3DPaymentsClient');
+assert.match(readme, /EntitlementsClient/, 'README points to EntitlementsClient');
+assert.match(readme, /examples\/04-buy-maps-credits\.ts/, 'README points to the runnable Maps-credit example');
 
 const agents = read('AGENTS.md');
 assert.match(agents, /Never ask a user for a seed phrase/, 'AGENTS warns about seed phrases');
@@ -66,6 +74,17 @@ assert.match(freeExample, /freeHealth/, 'entitlements example calls a free Maps 
 const paidExample = read('examples/05-query-maps-notable.ts');
 assert.match(paidExample, /E3D_MAPS_API_KEY|mapsApiKey/, 'paid example uses existing Maps API key');
 assert.match(paidExample, /notable/, 'paid example calls notable endpoint');
+
+const buyMapsCreditsExample = read('examples/04-buy-maps-credits.ts');
+const buyMapsCreditsCode = stripStringsAndComments(buyMapsCreditsExample);
+assert.match(buyMapsCreditsExample, /buyMapsCreditsWithDeps/, 'Maps-credit example exports the named orchestration function');
+assert.match(buyMapsCreditsCode, /\bEntitlementsClient\b/, 'Maps-credit example uses EntitlementsClient');
+assert.match(buyMapsCreditsCode, /\bE3DPaymentsClient\b/, 'Maps-credit example uses E3DPaymentsClient');
+assert.doesNotMatch(buyMapsCreditsCode, /\bSEED_PHRASE\b/, 'Maps-credit example has no seed phrase identifier');
+assert.doesNotMatch(buyMapsCreditsCode, /\bMNEMONIC\b/, 'Maps-credit example has no mnemonic identifier');
+assert.doesNotMatch(buyMapsCreditsCode, /\bAGENT_WALLET_PRIVATE_KEY\b/, 'Maps-credit example has no delegated private-key identifier');
+assert.doesNotMatch(buyMapsCreditsCode, /\bprivateKey\b/, 'Maps-credit example has no executable privateKey property or parameter');
+assert.doesNotMatch(buyMapsCreditsCode, /\bsendErc20Transfer\b/, 'Maps-credit example does not import or invoke sendErc20Transfer');
 
 const headless = read('examples/06-headless-loop.ts');
 assert.match(headless, /E3D_MAPS_API_KEY|mapsApiKey/, 'headless loop reads API key');

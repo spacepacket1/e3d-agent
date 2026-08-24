@@ -13,6 +13,7 @@ const { E3DPaymentsClient } = require('../src/e3d/payments-client.ts');
 const { MapsClient } = require('../src/maps/maps-client.ts');
 const { EntitlementsClient } = require('../src/e3d/entitlements-client.ts');
 const { Pod2VidClient } = require('../src/pod2vid/pod2vid-client.ts');
+const { buyMapsCreditsWithDeps } = require('../examples/04-buy-maps-credits.ts');
 const { buyCreditsWithDeps, buildPod2VidJobRequest, buildRevisionRequest, main } = require('../src/cli.ts');
 const { assertDelegatedTransactionsAllowed } = require('../src/wallet/delegated.ts');
 const { watchNotableSignals } = require('../src/strategies/notable-signal-trigger.ts');
@@ -118,6 +119,172 @@ test('E3DPaymentsClient uses product payment endpoints', async () => {
   assert.match(observed[1].options.body, /"txHash":"0x123"/);
   assert.match(observed[1].options.body, /"paymentMethod":"ethereum-e3d"/);
   global.fetch = originalFetch;
+});
+
+test('buyMapsCreditsWithDeps resolves entitlements, quotes, executes transfer, and purchases in order', async () => {
+  const calls = [];
+  const logs = [];
+  const entitlementsClient = {
+    async resolve(payload) {
+      calls.push(['resolve', payload]);
+      return {
+        tier: 'pilot',
+        discountBps: 250,
+        discountSource: 'pilot-tier',
+      };
+    },
+  };
+  const paymentsClient = {
+    async quoteCredits(payload) {
+      calls.push(['quote', payload]);
+      return {
+        payment: {
+          id: 'ethereum-e3d',
+          chain: 'ethereum',
+          token: 'E3D',
+          requiredAmount: '42',
+          tokenAddress: '0x6488861b401F427D13B6619C77C297366bCf6386',
+          treasuryAddress: '0x1A8Ab4B4EaC001185fAD1b6E31D8C0675B9BEcbF',
+        },
+      };
+    },
+    async purchaseCredits(payload) {
+      calls.push(['purchase', payload]);
+      return {
+        status: 'ok',
+        creditKey: 'e3d_maps_pay_secret_value',
+      };
+    },
+  };
+  const executeTransfer = async (payload) => {
+    calls.push(['executeTransfer', payload]);
+    return { txHash: '0xabc123' };
+  };
+
+  const result = await buyMapsCreditsWithDeps({
+    entitlementsClient,
+    paymentsClient,
+    executeTransfer,
+    wallet: '0x1111111111111111111111111111111111111111',
+    requestedIssuedCredits: 2500,
+    paymentMethod: 'ethereum-e3d',
+    logger: (line) => logs.push(line),
+  });
+
+  assert.deepEqual(calls.map(([name]) => name), ['resolve', 'quote', 'executeTransfer', 'purchase']);
+  assert.deepEqual(calls[1][1], {
+    product: 'maps',
+    wallet: '0x1111111111111111111111111111111111111111',
+    requestedIssuedCredits: 2500,
+  });
+  assert.deepEqual(calls[2][1], {
+    chain: 'ethereum',
+    token: 'E3D',
+    tokenAddress: '0x6488861b401F427D13B6619C77C297366bCf6386',
+    treasuryAddress: '0x1A8Ab4B4EaC001185fAD1b6E31D8C0675B9BEcbF',
+    requiredAmount: '42',
+    paymentMethodId: 'ethereum-e3d',
+  });
+  assert.deepEqual(calls[3][1], {
+    product: 'maps',
+    wallet: '0x1111111111111111111111111111111111111111',
+    txHash: '0xabc123',
+    paymentMethod: 'ethereum-e3d',
+    paymentChain: 'ethereum',
+  });
+  assert.equal(result.txHash, '0xabc123');
+  assert.equal(result.purchaseResult.creditKey, 'e3d_maps_pay_secret_value');
+  assert.ok(logs.some((line) => /Inspecting entitlements/.test(line)));
+  assert.ok(logs.some((line) => /Maps credit key issued/.test(line)));
+  assert.ok(logs.every((line) => !line.includes('e3d_maps_pay_secret_value')));
+});
+
+test('buyMapsCreditsWithDeps accepts an externally confirmed tx hash without calling executeTransfer', async () => {
+  const calls = [];
+  const entitlementsClient = {
+    async resolve(payload) {
+      calls.push(['resolve', payload]);
+      return { tier: 'pilot' };
+    },
+  };
+  const paymentsClient = {
+    async quoteCredits(payload) {
+      calls.push(['quote', payload]);
+      return {
+        paymentOptions: [
+          {
+            id: 'base-we3d',
+            chain: 'base',
+            token: 'wE3D',
+            requiredAmount: '5',
+            tokenAddress: '0xwe3d',
+            treasuryAddress: '0xtreasury',
+          },
+        ],
+      };
+    },
+    async purchaseCredits(payload) {
+      calls.push(['purchase', payload]);
+      return { status: 'ok', creditKey: 'e3d_maps_pay_hidden' };
+    },
+  };
+
+  await buyMapsCreditsWithDeps({
+    entitlementsClient,
+    paymentsClient,
+    txHash: '0xdef456',
+    wallet: '0x1111111111111111111111111111111111111111',
+    requestedIssuedCredits: 1000,
+    paymentMethod: 'base-we3d',
+    logger: () => {},
+  });
+
+  assert.deepEqual(calls.map(([name]) => name), ['resolve', 'quote', 'purchase']);
+  assert.equal(calls[2][1].txHash, '0xdef456');
+  assert.equal(calls[2][1].paymentMethod, 'base-we3d');
+  assert.equal(calls[2][1].paymentChain, 'base');
+});
+
+test('buyMapsCreditsWithDeps fails clearly when no executor or tx hash is provided', async () => {
+  const calls = [];
+  const entitlementsClient = {
+    async resolve(payload) {
+      calls.push(['resolve', payload]);
+      return { tier: 'pilot' };
+    },
+  };
+  const paymentsClient = {
+    async quoteCredits(payload) {
+      calls.push(['quote', payload]);
+      return {
+        payment: {
+          id: 'ethereum-e3d',
+          chain: 'ethereum',
+          token: 'E3D',
+          requiredAmount: '9',
+          tokenAddress: '0xtoken',
+          treasuryAddress: '0xtreasury',
+        },
+      };
+    },
+    async purchaseCredits(payload) {
+      calls.push(['purchase', payload]);
+      return payload;
+    },
+  };
+
+  await assert.rejects(
+    () => buyMapsCreditsWithDeps({
+      entitlementsClient,
+      paymentsClient,
+      wallet: '0x1111111111111111111111111111111111111111',
+      requestedIssuedCredits: 1000,
+      paymentMethod: 'ethereum-e3d',
+      logger: () => {},
+    }),
+    /Inject executeTransfer.*--tx-hash.*does not accept secret wallet credentials/i
+  );
+  assert.deepEqual(calls.map(([name]) => name), ['resolve', 'quote']);
 });
 
 test('buyCredits quotes before printing transfer instructions', async () => {
