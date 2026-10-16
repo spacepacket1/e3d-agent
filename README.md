@@ -141,3 +141,7 @@ See `docs/pod2vid.md` and `openapi/e3d-pod2vid.yaml` for the command and endpoin
 - `src/strategies/` reusable agent strategy helpers.
 - `docs/` AI-readable operational guidance.
 - `openapi/` machine-readable API references.
+
+## License
+
+[MIT](LICENSE) © 2026 FutCo LLC. Part of the [FutCo](https://futco.ai/projects) open-source ecosystem.
